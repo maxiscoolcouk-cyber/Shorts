@@ -37,6 +37,7 @@ def draw(name, a, z, out):
         for f in range(a, z):
             ff.stdin.write(base64.b64decode(pg.evaluate('t=>shot(t,.92)', f / FPS).split(',')[1]))
             if (f - a) % 60 == 0: print(f'frame {f - a}/{z - a}  {time.time() - t0:.0f}s', flush=True)
+        print(f'drew {z - a} frames in {time.time() - t0:.0f}s', flush=True)
         ff.stdin.close(); rc = ff.wait(); b.close()
     if rc or errors: sys.exit(f'frames {a}-{z} failed')
 
@@ -47,7 +48,7 @@ def join(files, out):
 def count(f): return int(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', str(f)], text=True).strip().strip(','))
 
 def part(p, i, n):
-    c = cuts(0, frames(p), n); a, z = c[i], c[i + 1]; assemble(p); k = min(os.cpu_count() or 2, z - a); cc = cuts(a, z, k)
+    c = cuts(0, frames(p), n); a, z = c[i], c[i + 1]; assemble(p); k = min(int(os.environ.get('PROCS', 0)) or os.cpu_count() or 2, z - a); cc = cuts(a, z, k)
     d = ROOT / 'parts'; d.mkdir(exist_ok=True); fs = [d / f'tmp-{i:03d}-{j}.mp4' for j in range(k)]
     ps = [subprocess.Popen([sys.executable, __file__, '_draw', p.name, str(cc[j]), str(cc[j + 1]), str(fs[j])]) for j in range(k)]
     if any([x.wait() for x in ps]): sys.exit('a piece failed')

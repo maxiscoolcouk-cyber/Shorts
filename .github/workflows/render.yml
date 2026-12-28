@@ -31,6 +31,7 @@ jobs:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
     env:
       PART: ${{ matrix.part }}
+      PROCS: ${{ matrix.part == 0 && 1 || 2 }}
       COUNT: ${{ needs.plan.outputs.count }}
     steps:
       - uses: actions/checkout@v7
@@ -52,6 +53,8 @@ jobs:
     needs: [plan, draw]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write   # only this job, to save the finished video
     env:
       COUNT: ${{ needs.plan.outputs.count }}
     steps:
@@ -63,9 +66,15 @@ jobs:
           merge-multiple: true
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
       - run: python3 engine/cloud.py stitch "${BRANCH#render/}" "$COUNT"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: video
-          path: out/*.mp4
-          retention-days: 3
-          if-no-files-found: error
+      # The video goes to its own branch, output/PROJECT, replaced on every render so old copies don't pile up.
+      # GitHub refuses files over 100 MB, so it is stored in pieces: cat video.mp4.* > video.mp4
+      - name: Save to output branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          name="${BRANCH#render/}"
+          mkdir save && split -b 45M -d "out/$name.mp4" "save/$name.mp4." && (cd out && sha256sum "$name.mp4") > save/SHA256
+          cd save && git init -q -b out && git add -A
+          git -c user.name=render -c user.email=render@users.noreply.github.com commit -qm "Rendered $name from $GITHUB_SHA"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push -qf "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "out:refs/heads/output/$name"
