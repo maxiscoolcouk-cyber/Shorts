@@ -2,12 +2,14 @@
   cloud.py plan   PROJECT            -> number of pieces, for the workflow
   cloud.py part   PROJECT I N        -> parts/III.mp4 (silent), one process per two CPU cores
   cloud.py stitch PROJECT N          -> out/PROJECT.mp4 with sound, checked
+With DRAFT=1 the film is a quick 10 frames a second at a third of the size, for approval.
 PROJECT is a folder in projects/ holding episode.js, tl.js, tl.json and mix.flac."""
 import base64, functools, http.server, json, os, re, shutil, subprocess, sys, threading, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ENGINE = ROOT / 'engine'
-FPS, SECONDS_PER_PART, MAX_PARTS = 30, 5, 20   # up to 20 machines at once
+DRAFT = os.environ.get('DRAFT') == '1'
+FPS, SECONDS_PER_PART, MAX_PARTS = 10 if DRAFT else 30, 15 if DRAFT else 5, 20   # up to 20 machines at once
 
 def project(name):
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', name): sys.exit(f'bad project name: {name!r}')
@@ -25,14 +27,15 @@ def assemble(p):
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 def draw(name, a, z, out):
+    wide = json.loads((ROOT / 'build' / name / 'tl.json').read_text()).get('format') == 'wide'; size = (1920, 1080) if wide else (1080, 1920)
     from playwright.sync_api import sync_playwright
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(ROOT / 'build' / name)))
     threading.Thread(target=srv.serve_forever, daemon=True).start(); errors = []
     with sync_playwright() as pw:
         b = pw.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'), args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-background-networking', '--disable-component-update', '--no-first-run'])
-        pg = b.new_page(viewport={'width': 1080, 'height': 1920}); pg.on('pageerror', lambda e: (errors.append(str(e)), print('PAGE ERROR', e, flush=True)))
-        pg.goto(f'http://127.0.0.1:{srv.server_port}/index.html'); pg.wait_for_function('window.ready', timeout=180000)
-        ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', str(FPS), '-c:v', 'mjpeg', '-i', '-', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-maxrate', '14M', '-bufsize', '20M', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-r', str(FPS), out], stdin=subprocess.PIPE)
+        pg = b.new_page(viewport={'width': size[0], 'height': size[1]}); pg.on('pageerror', lambda e: (errors.append(str(e)), print('PAGE ERROR', e, flush=True)))
+        pg.goto(f'http://127.0.0.1:{srv.server_port}/index.html{"?low" if DRAFT else ""}'); pg.wait_for_function('window.ready', timeout=180000)
+        ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', str(FPS), '-c:v', 'mjpeg', '-i', '-', '-vf', ('scale=iw/3:ih/3,' if DRAFT else '') + 'scale=out_color_matrix=bt709:out_range=tv', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-maxrate', '14M', '-bufsize', '20M', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-r', str(FPS), out], stdin=subprocess.PIPE)
         t0 = time.time()
         for f in range(a, z):
             ff.stdin.write(base64.b64decode(pg.evaluate('t=>shot(t,.92)', f / FPS).split(',')[1]))

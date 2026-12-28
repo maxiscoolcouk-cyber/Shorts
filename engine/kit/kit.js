@@ -1,9 +1,10 @@
-// Render kit: reusable pieces for code-drawn 3D Shorts (1080x1920)
+// Render kit: reusable pieces for code-drawn 3D video: upright 1080x1920, or 1920x1080 when tl.json has "format": "wide"
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 export {THREE, RoundedBoxGeometry};
-export const W = 1080, H = 1920;
+export const WIDE = window.TL?.format === 'wide', W = WIDE ? 1920 : 1080, H = WIDE ? 1080 : 1920;
+const BW = W / 4, BH = H / 4; // the glow is drawn at a quarter of the size
 export const ORANGE = 0xff6a13, INK = '#0a0d12';
 
 // ---------- maths ----------
@@ -124,11 +125,11 @@ export class Sparks {
 export class Stage {
   constructor() {
     this.gl = document.createElement('canvas'); 
-    this.r = new THREE.WebGLRenderer({canvas: this.gl, antialias: true, preserveDrawingBuffer: true}); this.r.setPixelRatio(1); const LOW = location.search.includes('low'); this.r.setSize(LOW ? 360 : W, LOW ? 640 : H, false);
+    this.r = new THREE.WebGLRenderer({canvas: this.gl, antialias: true, preserveDrawingBuffer: true}); this.r.setPixelRatio(1); const LOW = location.search.includes('low'); this.r.setSize(LOW ? W / 3 : W, LOW ? H / 3 : H, false);
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap; this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.12; this.r.autoClear = false;
     const pm = new THREE.PMREMGenerator(this.r); this.env = pm.fromScene(new RoomEnvironment(), .03).texture;
-    this.rt = new THREE.WebGLRenderTarget(270, 480); this.buf = new Uint8Array(270 * 480 * 4); [this.bc, this.bg] = cv(270, 480); this.black = new THREE.MeshBasicMaterial({color: 0x000000, side: THREE.DoubleSide});
-    this.out = document.getElementById('out'); this.g = this.out.getContext('2d'); initMats();
+    this.rt = new THREE.WebGLRenderTarget(BW, BH); this.buf = new Uint8Array(BW * BH * 4); [this.bc, this.bg] = cv(BW, BH); this.black = new THREE.MeshBasicMaterial({color: 0x000000, side: THREE.DoubleSide});
+    this.out = document.getElementById('out'); if (this.out.width !== W) this.out.width = W; if (this.out.height !== H) this.out.height = H; this.g = this.out.getContext('2d'); initMats();
   }
   scene(bg = 0x070a10, fog = [8, 22], env = .42) { const s = new THREE.Scene(); s.background = new THREE.Color(bg); if (fog) s.fog = new THREE.Fog(bg, fog[0], fog[1]); s.environment = this.env; s.environmentIntensity = env; return s; }
   draw(scene, cam, o = {}) {
@@ -136,13 +137,13 @@ export class Stage {
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none'; g.drawImage(this.gl, 0, 0, W, H);
     const bg = scene.background, fog = scene.fog; scene.background = null; scene.fog = null; r.setRenderTarget(this.rt); r.setClearColor(0, 1); r.clear(); const tm = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
     const sm = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; scene.overrideMaterial = this.black; cam.layers.set(0); r.render(scene, cam); scene.overrideMaterial = null; cam.layers.set(1); r.render(scene, cam);
-    r.readRenderTargetPixels(this.rt, 0, 0, 270, 480, this.buf); r.setRenderTarget(null); r.toneMapping = tm; r.shadowMap.autoUpdate = sm; scene.background = bg; scene.fog = fog;
-    const im = this.bg.createImageData(270, 480), d = im.data, b = this.buf; for (let y = 0; y < 480; y++) { const s = (479 - y) * 1080, q = y * 1080; for (let x = 0; x < 1080; x++) d[q + x] = b[s + x]; } this.bg.putImageData(im, 0, 0);
-    if (!this.tc) [this.tc, this.tg] = cv(270, 480); const tg = this.tg, k = o.bloom ?? 1; tg.globalCompositeOperation = 'source-over'; tg.globalAlpha = 1; tg.filter = 'none'; tg.fillStyle = '#000'; tg.fillRect(0, 0, 270, 480); tg.globalCompositeOperation = 'lighter'; for (const [bl, a] of [[1.75, .75], [6.5, .55], [20, .35]]) { tg.filter = `blur(${bl}px)`; tg.globalAlpha = a * k; tg.drawImage(this.bc, 0, 0); }
+    r.readRenderTargetPixels(this.rt, 0, 0, BW, BH, this.buf); r.setRenderTarget(null); r.toneMapping = tm; r.shadowMap.autoUpdate = sm; scene.background = bg; scene.fog = fog;
+    const im = this.bg.createImageData(BW, BH), d = im.data, b = this.buf; for (let y = 0, R = BW * 4; y < BH; y++) { const s = (BH - 1 - y) * R, q = y * R; for (let x = 0; x < R; x++) d[q + x] = b[s + x]; } this.bg.putImageData(im, 0, 0);
+    if (!this.tc) [this.tc, this.tg] = cv(BW, BH); const tg = this.tg, k = o.bloom ?? 1; tg.globalCompositeOperation = 'source-over'; tg.globalAlpha = 1; tg.filter = 'none'; tg.fillStyle = '#000'; tg.fillRect(0, 0, BW, BH); tg.globalCompositeOperation = 'lighter'; for (const [bl, a] of [[1.75, .75], [6.5, .55], [20, .35]]) { tg.filter = `blur(${bl}px)`; tg.globalAlpha = a * k; tg.drawImage(this.bc, 0, 0); }
     g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'medium'; g.globalAlpha = 1; g.drawImage(this.tc, 0, 0, W, H);
-    g.globalCompositeOperation = 'source-over'; if (!this.vig) { const v = g.createRadialGradient(W / 2, H * .46, H * .28, W / 2, H * .5, H * .66); v.addColorStop(0, 'rgba(4,6,10,0)'); v.addColorStop(1, 'rgba(4,6,10,.62)'); this.vig = v; } g.fillStyle = this.vig; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'source-over'; if (!this.vig) { const m = Math.max(W, H), v = g.createRadialGradient(W / 2, H * .46, m * .28, W / 2, H * .5, m * .66); v.addColorStop(0, 'rgba(4,6,10,0)'); v.addColorStop(1, 'rgba(4,6,10,.62)'); this.vig = v; } g.fillStyle = this.vig; g.fillRect(0, 0, W, H);
     if (o.flash) { g.fillStyle = `rgba(255,244,226,${o.flash})`; g.fillRect(0, 0, W, H); }
   }
   // word-chunk captions: chunks = [{t0,t1,text,hot:[words]}]
-  captions(t, chunks, y = 1352) { const c = chunks.find(c => t >= c.t0 && t < c.t1); if (!c) return; const g = this.g; const p = c.t0 === 0 ? 1 : clamp((t - c.t0) / .1), s = lerp(.82, 1, backOut(p)); g.save(); g.translate(W / 2, y); g.scale(s, s); g.font = '400 92px "Archivo Black"'; g.textBaseline = 'middle'; g.lineJoin = 'round'; const words = c.text.split(' '), sp = 26; let ws = words.map(w => g.measureText(w).width), tot = ws.reduce((a, b) => a + b, 0) + sp * (words.length - 1); if (tot > 930) { const k = 930 / tot; g.scale(k, k); } let x = -tot / 2; g.textAlign = 'left'; for (let i = 0; i < words.length; i++) { g.lineWidth = 22; g.strokeStyle = 'rgba(6,8,12,.92)'; g.strokeText(words[i], x, 0); x += ws[i] + sp; } x = -tot / 2; for (let i = 0; i < words.length; i++) { const hot = (c.hot || []).includes(words[i].replace(/[^\w']/g, '').toLowerCase()); g.fillStyle = hot ? '#ff7a1f' : '#ffffff'; g.fillText(words[i], x, 0); x += ws[i] + sp; } g.restore(); }
+  captions(t, chunks, y = WIDE ? 984 : 1352) { const z = WIDE ? .6 : 1, max = WIDE ? 2300 : 930; const c = chunks.find(c => t >= c.t0 && t < c.t1); if (!c) return; const g = this.g; const p = c.t0 === 0 ? 1 : clamp((t - c.t0) / .1), s = lerp(.82, 1, backOut(p)); g.save(); g.translate(W / 2, y); g.scale(s * z, s * z); g.font = '400 92px "Archivo Black"'; g.textBaseline = 'middle'; g.lineJoin = 'round'; const words = c.text.split(' '), sp = 26; let ws = words.map(w => g.measureText(w).width), tot = ws.reduce((a, b) => a + b, 0) + sp * (words.length - 1); if (tot > max) { const k = max / tot; g.scale(k, k); } let x = -tot / 2; g.textAlign = 'left'; for (let i = 0; i < words.length; i++) { g.lineWidth = 22; g.strokeStyle = 'rgba(6,8,12,.92)'; g.strokeText(words[i], x, 0); x += ws[i] + sp; } x = -tot / 2; for (let i = 0; i < words.length; i++) { const hot = (c.hot || []).includes(words[i].replace(/[^\w']/g, '').toLowerCase()); g.fillStyle = hot ? '#ff7a1f' : '#ffffff'; g.fillText(words[i], x, 0); x += ws[i] + sp; } g.restore(); }
 }

@@ -1,15 +1,16 @@
 name: Render video
-# Push a branch called render/PROJECT to render projects/PROJECT.
+# Push a branch called render/PROJECT to render projects/PROJECT, or draft/PROJECT for a quick small copy.
 on:
   push:
-    branches: ['render/*']
+    branches: ['render/*', 'draft/*']
 permissions:
   contents: read
 concurrency:
   group: ${{ github.ref }}
   cancel-in-progress: true
 env:
-  BRANCH: ${{ github.ref_name }}
+  PROJECT: ${{ github.ref_name }}
+  DRAFT: ${{ startsWith(github.ref_name, 'draft/') && '1' || '0' }}
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -20,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: p
-        run: python3 engine/cloud.py plan "${BRANCH#render/}" >> "$GITHUB_OUTPUT"
+        run: python3 engine/cloud.py plan "${PROJECT#*/}" >> "$GITHUB_OUTPUT"
   draw:
     needs: plan
     runs-on: ubuntu-latest
@@ -41,7 +42,7 @@ jobs:
           python3 -m venv .venv && .venv/bin/pip install -q playwright==1.63.0
           npm ci --prefix engine --no-audit --no-fund
       - name: Draw
-        run: .venv/bin/python engine/cloud.py part "${BRANCH#render/}" "$PART" "$COUNT"
+        run: .venv/bin/python engine/cloud.py part "${PROJECT#*/}" "$PART" "$COUNT"
       - uses: actions/upload-artifact@v7
         with:
           name: part-${{ matrix.part }}
@@ -64,16 +65,16 @@ jobs:
           path: parts
           merge-multiple: true
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
-      - run: python3 engine/cloud.py stitch "${BRANCH#render/}" "$COUNT"
+      - run: python3 engine/cloud.py stitch "${PROJECT#*/}" "$COUNT"
       # The video goes to its own branch, output/PROJECT, replaced on every render so old copies don't pile up.
       # GitHub refuses files over 100 MB, so it is stored in pieces: cat video.mp4.* > video.mp4
       - name: Save to output branch
         env:
           TOKEN: ${{ github.token }}
         run: |
-          name="${BRANCH#render/}"
+          name="${PROJECT#*/}"
           mkdir save && split -b 45M -d "out/$name.mp4" "save/$name.mp4." && (cd out && sha256sum "$name.mp4") > save/SHA256
           cd save && git init -q -b out && git add -A
           git -c user.name=render -c user.email=render@users.noreply.github.com commit -qm "Rendered $name from $GITHUB_SHA"
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
-          git -c http.extraheader="AUTHORIZATION: basic $auth" push -qf "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "out:refs/heads/output/$name"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push -qf "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "out:refs/heads/$([ "$DRAFT" = 1 ] && echo output-draft || echo output)/$name"
