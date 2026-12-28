@@ -1,6 +1,6 @@
 """Renders one project in pieces on several machines, then joins them.
   cloud.py plan   PROJECT            -> number of pieces, for the workflow
-  cloud.py part   PROJECT I N        -> parts/III.mp4 (silent), one process per two CPU cores, which timed fastest
+  cloud.py part   PROJECT I N        -> parts/III.mp4 (silent), one process per two CPU cores
   cloud.py stitch PROJECT N          -> out/PROJECT.mp4 with sound, checked
 PROJECT is a folder in projects/ holding episode.js, tl.js, tl.json and mix.flac."""
 import base64, functools, http.server, json, os, re, shutil, subprocess, sys, threading, time
