@@ -1,13 +1,13 @@
 """Renders one project in pieces on several machines, then joins them.
   cloud.py plan   PROJECT            -> number of pieces, for the workflow
-  cloud.py part   PROJECT I N        -> parts/III.mp4 (silent), using every CPU core
+  cloud.py part   PROJECT I N        -> parts/III.mp4 (silent), one process per two CPU cores, which timed fastest
   cloud.py stitch PROJECT N          -> out/PROJECT.mp4 with sound, checked
 PROJECT is a folder in projects/ holding episode.js, tl.js, tl.json and mix.flac."""
 import base64, functools, http.server, json, os, re, shutil, subprocess, sys, threading, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ENGINE = ROOT / 'engine'
-FPS, SECONDS_PER_PART, MAX_PARTS = 30, 20, 20   # up to 20 machines at once
+FPS, SECONDS_PER_PART, MAX_PARTS = 30, 5, 20   # up to 20 machines at once
 
 def project(name):
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', name): sys.exit(f'bad project name: {name!r}')
@@ -48,7 +48,7 @@ def join(files, out):
 def count(f): return int(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', str(f)], text=True).strip().strip(','))
 
 def part(p, i, n):
-    c = cuts(0, frames(p), n); a, z = c[i], c[i + 1]; assemble(p); k = min(int(os.environ.get('PROCS', 0)) or os.cpu_count() or 2, z - a); cc = cuts(a, z, k)
+    c = cuts(0, frames(p), n); a, z = c[i], c[i + 1]; assemble(p); k = min(max(1, (os.cpu_count() or 2) // 2), z - a); cc = cuts(a, z, k)
     d = ROOT / 'parts'; d.mkdir(exist_ok=True); fs = [d / f'tmp-{i:03d}-{j}.mp4' for j in range(k)]
     ps = [subprocess.Popen([sys.executable, __file__, '_draw', p.name, str(cc[j]), str(cc[j + 1]), str(fs[j])]) for j in range(k)]
     if any([x.wait() for x in ps]): sys.exit('a piece failed')

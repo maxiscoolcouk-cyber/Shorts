@@ -24,14 +24,13 @@ jobs:
   draw:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       max-parallel: 20
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
     env:
       PART: ${{ matrix.part }}
-      PROCS: ${{ matrix.part == 0 && 1 || 2 }}
       COUNT: ${{ needs.plan.outputs.count }}
     steps:
       - uses: actions/checkout@v7
