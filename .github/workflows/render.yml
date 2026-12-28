@@ -1,0 +1,71 @@
+name: Render video
+# Push a branch called render/PROJECT to render projects/PROJECT.
+on:
+  push:
+    branches: ['render/*']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BRANCH: ${{ github.ref_name }}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.p.outputs.parts }}
+      count: ${{ steps.p.outputs.count }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: p
+        run: python3 engine/cloud.py plan "${BRANCH#render/}" >> "$GITHUB_OUTPUT"
+  draw:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      max-parallel: 20
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    env:
+      PART: ${{ matrix.part }}
+      COUNT: ${{ needs.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up
+        run: |
+          mkdir -p ~/.fonts && cp engine/fonts/*.ttf engine/fonts/*.otf ~/.fonts/ && fc-cache -f
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          python3 -m venv .venv && .venv/bin/pip install -q playwright==1.63.0
+          npm ci --prefix engine --no-audit --no-fund
+      - name: Draw
+        run: .venv/bin/python engine/cloud.py part "${BRANCH#render/}" "$PART" "$COUNT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: part-${{ matrix.part }}
+          path: parts/*.mp4
+          retention-days: 1
+          if-no-files-found: error
+  stitch:
+    needs: [plan, draw]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COUNT: ${{ needs.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - run: python3 engine/cloud.py stitch "${BRANCH#render/}" "$COUNT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: video
+          path: out/*.mp4
+          retention-days: 3
+          if-no-files-found: error

@@ -1,0 +1,44 @@
+// Elevator set pieces in metres: makeShaft(scene), makeCar(), makeCounterweight(), makeWedges(scene)
+import {THREE, RoundedBoxGeometry, rng, concreteTex, brushedTex, textTex, hazardTex, checkerPlateTex, mats as M, mesh, box, cyl, bloomOn} from './kit.js';
+const FL = 3.2;
+export function makeShaft(A) { const shaft = new THREE.Group(); A.add(shaft);
+{ const cBack = new THREE.MeshStandardMaterial({map: concreteTex([96, 104, 116], 3, 1.05, 12), roughness: .94}), cSide = new THREE.MeshStandardMaterial({map: concreteTex([84, 91, 102], 9, .6, 12), roughness: .95});
+  box(3.2, 38.4, .25, cBack, 0, 3.2, -1.29, shaft); for (const s of [-1, 1]) { box(.3, 38.4, 1.75, cSide, s * 1.6, 3.2, -.33, shaft); }
+  const sec = new THREE.MeshStandardMaterial({map: hazardTex(.5, 64, '#8b929b', '#7a818a'), roughness: .8});
+  for (const s of [-1, 1]) box(.3, 38.4, .03, sec, s * 1.6, 3.2, .56, shaft);
+  for (let k = -5; k <= 6; k++) { const y = k * FL; box(3.02, .16, .05, M.darkSteel, 0, y - .16, -1.14, shaft); for (const s of [-1, 1]) { box(3, .28, 2.2, sec, s * 3.25, y - .16, -.4, shaft); bloomOn(box(1.6, .04, .12, M.glow, s * 2.9, y + FL - .42, -.3, shaft)); box(3, FL, .1, cSide, s * 3.25, y + FL / 2 - .2, -1.3, shaft); }
+    const n = new THREE.Mesh(new THREE.PlaneGeometry(.95, .95), new THREE.MeshStandardMaterial({map: textTex(String(24 + k), {size: 330, color: '#f3e7cf', wear: 7 + k}), transparent: true, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2})); n.position.set(-.86, y + 2.62, -1.155); shaft.add(n);
+    const lamp = bloomOn(box(.62, .05, .06, M.glowCool, .72, y + 2.86, -1.12, shaft)); box(.7, .09, .05, M.black, .72, y + 2.86, -1.15, shaft); }
+  for (const s of [-1, 1]) { box(.17, 38.4, .035, M.steel, s * 1.2, 3.2, 0, shaft); box(.035, 38.4, .2, M.steel, s * 1.29, 3.2, 0, shaft); for (let k = -9; k < 14; k++) { box(.16, .1, .26, M.darkSteel, s * 1.38, k * 1.6 + .8, 0, shaft); } }
+  for (const x of [-.72, .72]) box(.05, 38.4, .07, M.darkSteel, x, 3.2, -1.1, shaft); }
+ return shaft; }
+export function makeCar() {
+  const c = new THREE.Group(); const pan = new THREE.MeshStandardMaterial({color: 0x7f93aa, metalness: .78, roughness: .62, roughnessMap: brushedTex(5), bumpMap: brushedTex(5), bumpScale: .25}), fl = new THREE.MeshStandardMaterial({map: checkerPlateTex(5, 4), metalness: .7, roughness: .5});
+  box(1.86, .12, 1.62, M.darkSteel, 0, -.07, 0, c); mesh(new THREE.PlaneGeometry(1.8, 1.56), fl, 0, -.005, 0, c, false).rotation.x = -Math.PI / 2; box(1.86, .1, .05, M.steel, 0, -.06, .82, c);
+  for (const z of [-.2, .2]) box(2.1, .17, .09, M.darkSteel, 0, -.22, z, c);
+  for (let i = -1; i <= 1; i++) box(.585, 2.24, .035, pan, i * .6, 1.13, -.79, c, .012); for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) box(.035, 2.24, .5, pan, s * .905, 1.13, i * .52, c, .012);
+  const rail = cyl(.022, .022, 1.6, M.steel, 0, .94, -.7, c); rail.rotation.z = Math.PI / 2; for (const s of [-1, 1]) { const q = cyl(.022, .022, 1.35, M.steel, s * .82, .94, 0, c); q.rotation.x = Math.PI / 2; for (const x of [-.6, .6]) { const p = cyl(.013, .013, .09, M.steel, x, .94, -.74, c); p.rotation.x = Math.PI / 2; } }
+  box(1.86, .1, 1.62, M.darkSteel, 0, 2.31, 0, c); const lp = bloomOn(box(1.25, .02, 1.0, M.glow, 0, 2.255, 0, c)); lp.layers.disable(1);
+  bloomOn(box(1.25, .012, .02, M.glow, 0, 2.25, .52, c)); const pl = new THREE.PointLight(0xffe6c2, 3.4, 4.5, 1.7); pl.position.set(0, 2.0, .15); c.add(pl);
+  box(.02, .62, .24, M.black, .885, 1.28, .38, c, .008); for (let i = 0; i < 4; i++) { const b = bloomOn(new THREE.Mesh(new THREE.SphereGeometry(.02, 12, 10), i === 1 ? M.glowRed : M.glow)); b.position.set(.868, 1.08 + i * .1, .38); c.add(b); }
+  // roof steelwork
+  for (const z of [-.14, .14]) { box(2.12, .2, .05, M.orangeMetal, 0, 2.6, z, c); box(2.12, .03, .11, M.orangeMetal, 0, 2.69, z, c); box(2.12, .03, .11, M.orangeMetal, 0, 2.51, z, c); }
+  box(1.05, .05, .42, M.steel, 0, 2.73, 0, c, .01); for (const s of [-1, 1]) { box(.1, 2.95, .16, M.darkSteel, s * 1.0, 1.22, 0, c); for (const y of [2.78, -.3]) box(.16, .2, .22, M.orangeMetal, s * 1.06, y, 0, c, .015); }
+  for (let i = 0; i < 6; i++) { const x = (i - 2.5) * .15; cyl(.026, .046, .16, M.brass, x, 2.84, 0, c); cyl(.038, .038, .035, M.steel, x, 2.77, 0, c, 6); }
+  for (const x of [-.85, -.28, .28, .85]) cyl(.014, .014, .62, M.yellow, x, 2.66, -.72, c); for (const y of [2.72, 2.96]) { const q = cyl(.014, .014, 1.72, M.yellow, 0, y, -.72, c); q.rotation.z = Math.PI / 2; }
+  box(.42, .2, .34, M.darkSteel, -.6, 2.46, .42, c, .02); box(.3, .13, .26, M.black, .62, 2.43, .46, c, .02); const fan = cyl(.12, .12, .03, M.black, -.6, 2.57, .42, c);
+  return c;
+}
+
+export function makeCounterweight() { const cw = new THREE.Group(); { const hz = new THREE.MeshStandardMaterial({map: hazardTex(5, .5), roughness: .55}); for (let i = 0; i < 9; i++) box(1.24, .27, .15, i % 2 ? M.darkSteel : M.orangeMetal, 0, .2 + i * .285, 0, cw, .012); for (const s of [-1, 1]) box(.07, 2.95, .18, M.steel, s * .665, 1.35, 0, cw); box(1.4, .16, .18, hz, 0, 2.83, 0, cw); box(1.4, .16, .18, hz, 0, -.06, 0, cw); for (let i = 0; i < 6; i++) cyl(.012, .012, 16, M.steel, (i - 2.5) * .09, 10.9, 0, cw, 8); }
+ return cw; }
+export function makeWedges(C) { const body = new THREE.Group(); C.add(body); const wallC = concreteTex([78, 86, 98], 41, 2, 4), railT = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 1024; const g = c.getContext('2d'), r = rng(77); g.fillStyle = '#aab2bb'; g.fillRect(0, 0, 128, 1024); for (let i = 0; i < 500; i++) { const v = 120 + r() * 120 | 0; g.fillStyle = `rgba(${v},${v + 4},${v + 10},.35)`; g.fillRect(0, r() * 1024, 128, 1 + r() * 2); } for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(20,24,30,${.15 + .3 * r()})`; g.fillRect(r() * 100, r() * 1024, 6 + r() * 40, 2 + r() * 5); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 3); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const RX = .32, RW = .24, slope = .135, WT = .56; let wedgeL, wedgeR, yoke, hotL, hotR;
+{ box(9, 16, .2, new THREE.MeshStandardMaterial({map: wallC, roughness: .95}), 0, 0, -1.5, C); C.userData.lamps = Array.from({length: 5}, (_, i) => bloomOn(box(.9, .07, .06, M.glowCool, -1.15, 0, -1.36, C)));
+  const rm = new THREE.MeshStandardMaterial({map: railT, color: 0x8b949e, metalness: .88, roughness: .36}); box(RW, 14, .7, rm, RX, 0, -.1, C); box(.95, 14, .12, rm, RX, 0, -.75, C);
+  const H1 = .95, blk = (s) => { const sh = new THREE.Shape(), xi = RW / 2 + .3; sh.moveTo(xi + slope * H1, -H1); sh.lineTo(xi - slope * H1 * .75, H1 * .75); sh.lineTo(xi + .52, H1 * .75); sh.lineTo(xi + .52, -H1); sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, {depth: .62, bevelEnabled: true, bevelSize: .014, bevelThickness: .014}); const m = mesh(g, M.darkSteel, RX, 0, -.42, body); if (s < 0) { m.scale.x = -1; m.material = M.darkSteel.clone(); m.material.side = THREE.DoubleSide; } for (const y of [-.72, -.1, .5]) { const b = cyl(.055, .055, .05, M.brass, RX + s * (xi + .33), y, .24, body, 6); b.rotation.x = Math.PI / 2; } }; blk(1); blk(-1);
+  const wg = (s) => { const sh = new THREE.Shape(), h = .56; sh.moveTo(0, -h); sh.lineTo(0, h); sh.lineTo(.3 - slope * h - .02, h); sh.lineTo(.3 + slope * h - .02, -h); sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, {depth: .5, bevelEnabled: true, bevelSize: .01, bevelThickness: .01}); const p = new THREE.Group(); const m = mesh(g, s < 0 ? M.orange.clone() : M.orange, 0, 0, -.36, p); if (s < 0) { m.scale.x = -1; m.material.side = THREE.DoubleSide; } for (let i = 0; i < 9; i++) box(.018, .035, .46, M.steel, s * -.004, -.48 + i * .12, -.1, p); body.add(p); return p; }; wedgeR = wg(1); wedgeL = wg(-1);
+  yoke = new THREE.Group(); body.add(yoke); box(2.75, .13, .16, M.steel, -.27, -1.18, .0, yoke, .02); for (const s of [-1, 1]) { cyl(.04, .04, .62, M.steel, RX + s * .27, -.9, 0, yoke); } box(.2, .34, .24, M.brass, -1.5, -1.18, 0, yoke, .03); box(.09, .9, .1, M.darkSteel, 1.02, -1.35, -.3, body);
+  const beam = new THREE.Group(); body.add(beam); box(3.5, .34, .5, M.orangeMetal, -.1, 1.02, -.2, beam, .02); box(3.5, .05, .62, M.orangeMetal, -.1, 1.2, -.2, beam); box(3.5, .05, .62, M.orangeMetal, -.1, .84, -.2, beam); box(3.5, .16, 1.4, M.darkSteel, -.1, 1.42, -.3, beam); const fl = new THREE.MeshStandardMaterial({map: checkerPlateTex(6, 1), metalness: .6, roughness: .5}); box(3.5, .05, 1.4, fl, -.1, 1.53, -.3, beam);
+  hotL = bloomOn(box(.02, 1.0, .46, new THREE.MeshBasicMaterial({color: 0xff7a1c}), RX - RW / 2 - .004, 0, -.1, body)); hotR = bloomOn(box(.02, 1.0, .46, new THREE.MeshBasicMaterial({color: 0xff7a1c}), RX + RW / 2 + .004, 0, -.1, body)); }
+ return {body, wedgeL, wedgeR, yoke, hotL, hotR, slope, WT, RW, RX, rail: railT, lamps: C.userData.lamps}; }
