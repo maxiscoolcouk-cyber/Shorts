@@ -1,0 +1,28 @@
+// Outdoor pieces: sky dome, soft puffs (cloud, smoke, dust) and wind streaks. Everything is a pure function of time.
+import {THREE, rng, soft, clamp} from './kit.js';
+const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+// stops: [[0 = straight up, colour], ... [.5 = horizon] ... [1 = straight down]]; sun: {u: 0..1 around, v: 0..1 down, colour, r}
+export function skyDome(stops, sun, R = 170) {
+  const [c, g] = cv(1024, 512), gr = g.createLinearGradient(0, 0, 0, 512); for (const [k, col] of stops) gr.addColorStop(k, col); g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+  if (sun) for (const [r, a] of [[sun.r, .85], [sun.r * .45, .9], [sun.r * .12, 1]]) { for (const dx of [-1024, 0, 1024]) { g.save(); g.translate(sun.u * 1024 + dx, sun.v * 512); g.scale(1.5, 1); const q = g.createRadialGradient(0, 0, 0, 0, 0, r); q.addColorStop(0, `rgba(${sun.color},${a})`); q.addColorStop(1, `rgba(${sun.color},0)`); g.fillStyle = q; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 32), new THREE.MeshBasicMaterial({map: t, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false})); m.renderOrder = -10; m.frustumCulled = false; return soft(m);
+}
+// light and reflections taken from the sky itself
+export function envFromSky(stage, dome) { const s = new THREE.Scene(), d = dome.clone(); d.layers.set(0); s.add(d); const pm = new THREE.PMREMGenerator(stage.r), e = pm.fromScene(s, .02).texture; pm.dispose(); return e; }
+export function puffTex(seed = 1, n = 46) { const [c, g] = cv(256, 256), r = rng(seed); for (let i = 0; i < n; i++) { const a = r() * 6.283, d = Math.pow(r(), .7) * 74, R = 22 + r() * 40, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d; const q = g.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, 'rgba(255,255,255,.26)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, 2 * R, 2 * R); } const im = g.getImageData(0, 0, 256, 256), D = im.data; for (let i = 0; i < D.length; i += 4) { const x = (i / 4) % 256 - 128, y = (i / 1024 | 0) - 128, f = clamp((126 - Math.hypot(x, y)) / 40); D[i] = D[i + 1] = D[i + 2] = 255; D[i + 3] *= f; } g.putImageData(im, 0, 0); return new THREE.CanvasTexture(c); }
+export class Puffs { // set(i, x, y, z, size, r, g, b, alpha, spin) for each one, then flush(cam)
+  constructor(scene, n, tex = puffTex(), add = false) {
+    const q = new THREE.InstancedBufferGeometry(), b = new THREE.PlaneGeometry(1, 1); q.index = b.index; q.setAttribute('position', b.attributes.position); q.setAttribute('uv', b.attributes.uv); this.n = n; this.src = new Float32Array(n * 9); this.ids = Array.from({length: n}, (_, i) => i); this.d = new Float32Array(n);
+    this.aP = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.aC = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.aR = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); q.setAttribute('aP', this.aP); q.setAttribute('aC', this.aC); q.setAttribute('aR', this.aR); q.instanceCount = n;
+    const m = new THREE.ShaderMaterial({uniforms: {map: {value: tex}}, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
+      vertexShader: 'attribute vec4 aP; attribute vec4 aC; attribute float aR; varying vec2 vU; varying vec4 vC; void main(){ vU = uv; vC = aC; vec4 m = modelViewMatrix * vec4(aP.xyz, 1.0); float c = cos(aR), s = sin(aR); m.xy += mat2(c, s, -s, c) * position.xy * aP.w; gl_Position = projectionMatrix * m; }',
+      fragmentShader: 'uniform sampler2D map; varying vec2 vU; varying vec4 vC; void main(){ float a = texture2D(map, vU).a * vC.a; if (a < .003) discard; gl_FragColor = vec4(vC.rgb, a); }'});
+    this.m = soft(new THREE.Mesh(q, m)); this.m.frustumCulled = false; scene.add(this.m); }
+  set(i, x, y, z, size, r, g, b, a, spin = 0) { this.src.set([x, y, z, size, r, g, b, a, spin], i * 9); }
+  flush(cam) { const e = cam.matrixWorld.elements, s = this.src; for (let i = 0; i < this.n; i++) this.d[i] = s[i * 9] * e[8] + s[i * 9 + 1] * e[9] + s[i * 9 + 2] * e[10]; this.ids.sort((a, b) => this.d[a] - this.d[b]); this.ids.forEach((k, j) => { const o = k * 9; this.aP.array.set(s.subarray(o, o + 4), j * 4); this.aC.array.set(s.subarray(o + 4, o + 8), j * 4); this.aR.array[j] = s[o + 8]; }); this.aP.needsUpdate = this.aC.needsUpdate = this.aR.needsUpdate = true; }
+}
+// thin lines rushing past along -z inside a box; travel = how far the air has moved so far
+export class Streaks {
+  constructor(scene, n, size, seed = 3, thick = .006, color = 0xdfeaff, opacity = .4) { const r = rng(seed); this.s = size; this.p = Array.from({length: n}, () => [r(), r(), r(), r()]); this.m = soft(new THREE.InstancedMesh(new THREE.BoxGeometry(thick, thick, 1), new THREE.MeshBasicMaterial({color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false}), n)); this.m.frustumCulled = false; scene.add(this.m); this.o = new THREE.Object3D(); }
+  draw(travel, len, centre, a = 1, cam = null, near = 0) { this.m.visible = a > .01; this.m.material.opacity = .4 * a; const [sx, sy, sz] = this.s; this.p.forEach(([a, b, c, d], i) => { let z = (c * sz - travel * (.8 + .4 * d)) % sz; if (z < 0) z += sz; this.o.position.set(centre.x + (a - .5) * sx, centre.y + (b - .5) * sy, centre.z + z - sz / 2); const hide = cam && this.o.position.distanceTo(cam.position) < near; this.o.scale.set(hide ? 0 : 1, hide ? 0 : 1, len * (.5 + d)); this.o.updateMatrix(); this.m.setMatrixAt(i, this.o.matrix); }); this.m.instanceMatrix.needsUpdate = true; }
+}
