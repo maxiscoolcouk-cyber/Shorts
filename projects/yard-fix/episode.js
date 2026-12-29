@@ -91,3 +91,5 @@ I3(t, a, b) { const f = FIELD('dusk'), e = T.E.I3, br = E(t, e + .5, e + 1.7) * 
 const O = T.order, C = O.map(k => T.cut[k]);
 window.shot = (t, q = .92) => { let i = 0; while (i + 1 < O.length && t >= C[i + 1] - 1e-6) i++; shots[O[i]](t, C[i], C[i + 1] ?? T.end); return S.out.toDataURL('image/jpeg', q); };
 window.S3 = S; window.ready = true;
+
+{ const R = [[120, 195], [498, 669], [1032, 2595], [2667, 3285], [9729, 9936], [10461, 10563], [15963, 16089], [16239, 16293]], s0 = window.shot; window.shot = (t, q) => { let f = Math.round(t * 30); for (const [a, b] of R) { if (f < b - a) return s0((a + f) / 30, q); f -= b - a; } return s0(R[R.length - 1][1] / 30, q); }; }
