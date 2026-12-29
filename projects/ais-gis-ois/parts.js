@@ -19,6 +19,8 @@ export function wx(m, o = {}) { // dirt: dark patches, streak: rain marks down w
   m.customProgramCacheKey = () => 'wx' + JSON.stringify(o); return m; }
 const S = o => new THREE.MeshStandardMaterial(o), Ph = o => new THREE.MeshPhysicalMaterial(o);
 export const mt = {}; { Object.assign(mt, {
+  oild: wx(S({color: 0x5f7177, metalness: .12, roughness: .55}), {dirt: .2, streak: .22, sc: 1.1, rust: .2}),
+  oilb: wx(S({color: 0x93a6ab, metalness: .12, roughness: .46}), {dirt: .15, streak: .22, sc: 1.1, rust: .30}),
   brown: Ph({color: 0x5c2a18, roughness: .32, clearcoat: 1, clearcoatRoughness: .12}), greyIns: Ph({color: 0x98a3ab, roughness: .38, clearcoat: .7, clearcoatRoughness: .2}),
   glass: Ph({color: 0x7fa79a, roughness: .12, clearcoat: 1, clearcoatRoughness: .05, metalness: .05}),
   galv: wx(S({color: 0xa9b1b6, metalness: .55, roughness: .52}), {dirt: .22, streak: .12, sc: 2.2}), alu: wx(S({color: 0xd4d9dc, metalness: .88, roughness: .34}), {dirt: .12, sc: 2.5}), cast: wx(S({color: 0xb9c0c4, metalness: .75, roughness: .48}), {dirt: .16, sc: 6}),
