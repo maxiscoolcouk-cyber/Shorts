@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ENGINE = ROOT / 'engine'
 DRAFT = os.environ.get('DRAFT') == '1'
-FPS, SECONDS_PER_PART, MAX_PARTS = 10 if DRAFT else 30, 15 if DRAFT else 5, 20   # up to 20 machines at once
+FPS, SECONDS_PER_PART, MAX_PARTS = 10 if DRAFT else 30, 15 if DRAFT else 5, 20 if DRAFT else 64   # 20 machines work at once; small pieces keep heavy scenes inside the time limit
 
 def project(name):
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', name): sys.exit(f'bad project name: {name!r}')
